@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { respondSchema } from "@/lib/validators";
-import { sameId } from "@/lib/utils";
+import { sameId, includesId } from "@/lib/utils";
+import { expireOverdueRequests, isCovered, retireMatchNotifications } from "@/lib/lifecycle";
 import { notifyInApp } from "@/lib/notifications";
 import { DONATION_GAP_DAYS } from "@/lib/constants";
 import BloodRequest from "@/models/BloodRequest";
@@ -23,11 +24,15 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!parsed.success) return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   await connectDB();
+  await expireOverdueRequests(); // a request past its deadline must not accept anyone
   const request = await BloodRequest.findById(params.id);
   if (!request) return NextResponse.json({ error: "Request not found" }, { status: 404 });
 
   if (sameId(request.requester, g.user.id)) {
     return NextResponse.json({ error: "You cannot respond to your own request" }, { status: 400 });
+  }
+  if (request.status === "expired") {
+    return NextResponse.json({ error: "This request has expired" }, { status: 409 });
   }
   if (request.status !== "open" && request.status !== "matched") {
     return NextResponse.json({ error: "This request is no longer open" }, { status: 409 });
@@ -64,14 +69,39 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     );
   }
 
-  await BloodRequest.updateOne(
-    { _id: request._id },
+  // Already accepted earlier: nothing to do
+  if (includesId(request.acceptedDonors, g.user.id)) {
+    return NextResponse.json({ ok: true, myResponse: "accepted" });
+  }
+  if (includesId(request.releasedDonors, g.user.id)) {
+    return NextResponse.json({ error: "The requester has released you from this request" }, { status: 403 });
+  }
+  if (isCovered(request)) {
+    return NextResponse.json({ error: "Enough donors have already accepted this request. Thank you!" }, { status: 409 });
+  }
+
+  // Atomic: only accept while there is still a free place (two donors can click at the same time)
+  const claimed = await BloodRequest.updateOne(
+    {
+      _id: request._id,
+      status: { $in: ["open", "matched"] },
+      $expr: { $lt: [{ $size: { $ifNull: ["$acceptedDonors", []] } }, "$unitsNeeded"] },
+    },
     {
       $addToSet: { acceptedDonors: g.user.id },
       $pull: { declinedDonors: g.user.id },
-      ...(request.status === "open" ? { $set: { status: "matched" } } : {}),
+      $set: { status: "matched" },
     }
   );
+  if (claimed.modifiedCount === 0) {
+    return NextResponse.json({ error: "Enough donors have already accepted this request. Thank you!" }, { status: 409 });
+  }
+
+  // If this acceptance filled the last place, stop showing the request to the other donors
+  const after = await BloodRequest.findById(request._id).select("acceptedDonors unitsNeeded").lean();
+  if (after && isCovered(after)) {
+    await retireMatchNotifications(String(request._id), (after.acceptedDonors ?? []).map(String));
+  }
 
   await notifyInApp({
     userId: String(request.requester),
