@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import AuthShell from "@/components/auth/AuthShell";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,41 +34,50 @@ export default function LoginPage() {
     router.refresh();
   }
 
+  const input = "w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm";
+  const label = "mb-1 block text-sm font-medium text-slate-700";
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
-      <h1 className="mb-6 text-2xl font-bold text-brand-600">Login</h1>
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 shadow">
-        <input
-          type="email"
-          required
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded border px-3 py-2"
-        />
-        <input
-          type="password"
-          required
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded border px-3 py-2"
-        />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded bg-brand-600 py-2 text-white hover:bg-brand-700 disabled:opacity-50"
-        >
+    <AuthShell
+      title="Welcome back"
+      subtitle="Log in to request blood or respond to a request."
+      footer={
+        <>
+          No account?{" "}
+          <Link href={`/register${search}`} className="font-medium text-brand-600 underline">
+            Register
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={label}>Email</label>
+          <input
+            type="email"
+            required
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={input}
+          />
+        </div>
+        <div>
+          <label className={label}>Password</label>
+          <input
+            type="password"
+            required
+            placeholder="Your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={input}
+          />
+        </div>
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <button type="submit" disabled={loading} className="btn-primary w-full py-2.5 disabled:opacity-50">
           {loading ? "Signing in..." : "Login"}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm text-gray-600">
-        No account?{" "}
-        <Link href={`/register${search}`} className="text-brand-600 underline">
-          Register
-        </Link>
-      </p>
-    </main>
+    </AuthShell>
   );
 }
