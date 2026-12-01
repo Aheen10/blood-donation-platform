@@ -5,6 +5,7 @@ import {
   DONATION_GAP_DAYS,
 } from "@/lib/constants";
 import { notifyInApp } from "@/lib/notifications";
+import { expireOverdueRequests, isCovered } from "@/lib/lifecycle";
 import { compatibleDonorGroups, distanceKm } from "@/lib/matchingHelpers";
 import BloodRequest from "@/models/BloodRequest";
 import DonorProfile from "@/models/DonorProfile";
@@ -53,6 +54,8 @@ interface RequestLean {
   declinedDonors?: unknown[];
   lastEscalatedAt?: Date | null;
   createdAt?: Date;
+  expiresAt?: Date | null;
+  releasedDonors?: unknown[];
 }
 
 interface ProfileLean {
@@ -100,6 +103,15 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
     return { requestId, round: request.currentRound ?? 0, radiusKm: 0, found: 0, notified: 0, skipped: "Request is not open" };
   }
 
+  // Lifecycle guards: an expired or already-covered request is never matched again
+  if (request.expiresAt && new Date(request.expiresAt).getTime() <= Date.now()) {
+    await expireOverdueRequests();
+    return { requestId, round: request.currentRound ?? 0, radiusKm: 0, found: 0, notified: 0, skipped: "Request has expired" };
+  }
+  if (isCovered(request)) {
+    return { requestId, round: request.currentRound ?? 0, radiusKm: 0, found: 0, notified: 0, skipped: "Enough donors have already accepted" };
+  }
+
   const previousRound = request.currentRound ?? 0;
   const round = previousRound + 1;
   const live = round === 1;
@@ -113,6 +125,7 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
     ...(request.notifiedDonors ?? []).map(String),
     ...(request.acceptedDonors ?? []).map(String),
     ...(request.declinedDonors ?? []).map(String),
+    ...(request.releasedDonors ?? []).map(String),
   ]);
 
   const filter: Record<string, unknown> = {
@@ -268,6 +281,9 @@ export interface EscalationSummary {
  */
 export async function runEscalation(opts: { force?: boolean } = {}): Promise<EscalationSummary> {
   await connectDB();
+
+  // First close every request whose deadline has passed
+  await expireOverdueRequests();
 
   const open = (await BloodRequest.find({
     status: { $in: ["open", "matched"] },
