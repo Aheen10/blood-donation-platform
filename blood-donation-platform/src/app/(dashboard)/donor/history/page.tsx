@@ -43,43 +43,51 @@ export default async function DonorHistoryPage() {
   const byId = new Map(requests.map((r) => [String(r._id), r]));
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-brand-600">My donation history</h1>
-        <Link href="/donor" className="text-sm text-brand-600 underline">
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">My donation history</h1>
+          <p className="text-sm text-slate-500">Every donation confirmed by the person you helped.</p>
+        </div>
+        <Link href="/donor" className="btn-outline">
           Back
         </Link>
       </div>
 
       {!status.isDonor && (
-        <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">
+        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
           You are not registered as a donor yet.{" "}
-          <Link href="/donor" className="underline">
+          <Link href="/donor" className="font-medium underline">
             Become a donor
           </Link>
         </p>
       )}
 
-      <section className="grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-lg bg-white p-4 shadow">
-          <p className="text-3xl font-bold text-brand-600">{status.totalDonations}</p>
-          <p className="text-xs text-gray-500">Confirmed donations</p>
+      <section className="grid gap-3 sm:grid-cols-3">
+        <div className="card p-5 text-center">
+          <p className="text-3xl font-extrabold text-brand-600">{status.totalDonations}</p>
+          <p className="mt-1 text-xs text-slate-500">Confirmed donations</p>
         </div>
-        <div className="rounded-lg bg-white p-4 shadow">
-          <p className="text-sm font-semibold">
+        <div className="card p-5 text-center">
+          <p className="text-lg font-bold text-slate-900">
             {status.lastDonationDate ? formatDate(status.lastDonationDate.toISOString()) : "Never"}
           </p>
-          <p className="text-xs text-gray-500">Last donation</p>
+          <p className="mt-1 text-xs text-slate-500">Last donation</p>
         </div>
-        <div className="rounded-lg bg-white p-4 shadow">
+        <div
+          className={`card p-5 text-center ${status.canDonateNow ? "border-emerald-200 bg-emerald-50" : ""}`}
+        >
           {status.canDonateNow ? (
-            <p className="text-sm font-semibold text-green-600">You can donate now</p>
+            <>
+              <p className="text-lg font-bold text-emerald-700">You can donate now</p>
+              <p className="mt-1 text-xs text-emerald-700/80">Thank you for being ready to help</p>
+            </>
           ) : (
             <>
-              <p className="text-sm font-semibold">
+              <p className="text-lg font-bold text-slate-900">
                 {status.nextEligibleDate ? formatDate(status.nextEligibleDate.toISOString()) : ""}
               </p>
-              <p className="text-xs text-gray-500">Next eligible ({status.daysUntilEligible} days left)</p>
+              <p className="mt-1 text-xs text-slate-500">Next eligible ({status.daysUntilEligible} days left)</p>
             </>
           )}
         </div>
@@ -87,23 +95,29 @@ export default async function DonorHistoryPage() {
 
       <section>
         {rows.length === 0 ? (
-          <p className="text-sm text-gray-500">No confirmed donations yet.</p>
+          <div className="card p-8 text-center">
+            <p className="font-medium text-slate-800">No confirmed donations yet</p>
+            <p className="mt-1 text-sm text-slate-500">Accept an open request and your donation will appear here.</p>
+          </div>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {rows.map((r) => {
               const req = byId.get(String(r.request));
               return (
-                <li key={String(r._id)} className="flex items-center gap-4 rounded-lg bg-white p-4 shadow">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                <li key={String(r._id)} className="card flex items-center gap-4 p-4">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
                     {req?.bloodGroup ?? "?"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    <p className="truncate text-sm font-semibold text-slate-900">
                       {req?.hospitalName ?? "Request removed"}
                       {req?.city ? `, ${req.city}` : ""}
                     </p>
-                    <p className="text-xs text-gray-500">{r.donatedAt ? formatDate(new Date(r.donatedAt).toISOString()) : ""}</p>
+                    <p className="text-xs text-slate-500">
+                      {r.donatedAt ? formatDate(new Date(r.donatedAt).toISOString()) : ""}
+                    </p>
                   </div>
+                  <span className="badge bg-emerald-100 text-emerald-700">Donated</span>
                 </li>
               );
             })}
