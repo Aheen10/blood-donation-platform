@@ -6,6 +6,9 @@ import {
   REPORT_ACTIONS,
   MIN_REPORT_DESCRIPTION,
   MAX_MESSAGE_LENGTH,
+  EXPIRY_HOURS_OPTIONS,
+  CLOSE_REASONS,
+  RELEASE_REASONS,
 } from "@/lib/constants";
 
 // ---------- Donor profile (used at registration AND later from the donor page) ----------
@@ -60,6 +63,25 @@ export const createRequestSchema = z.object({
   lng: z.number().min(-180).max(180),
   contactPhone: z.string().min(6).max(20),
   note: z.string().max(500).optional(),
+  // Deadline in hours from now. If missing, the server picks a default from the urgency.
+  expiresInHours: z
+    .number()
+    .refine((h) => (EXPIRY_HOURS_OPTIONS as readonly number[]).includes(h), "Invalid deadline")
+    .optional(),
+});
+
+export const extendRequestSchema = z.object({
+  hours: z.number().refine((h) => (EXPIRY_HOURS_OPTIONS as readonly number[]).includes(h), "Invalid deadline"),
+});
+
+export const closeRequestSchema = z.object({
+  reason: z.enum(CLOSE_REASONS),
+  note: z.string().trim().max(300).optional(),
+});
+
+export const releaseDonorSchema = z.object({
+  donorId: z.string().min(1),
+  reason: z.enum(RELEASE_REASONS),
 });
 
 export const respondSchema = z.object({
