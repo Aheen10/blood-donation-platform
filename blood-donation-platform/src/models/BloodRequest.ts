@@ -29,11 +29,18 @@ const BloodRequestSchema = new Schema(
     declinedDonors: [{ type: Schema.Types.ObjectId, ref: "User" }],
     lastEscalatedAt: { type: Date, default: null },
     fulfilledAt: { type: Date, default: null },
+
+    // Lifecycle
+    expiresAt: { type: Date, default: null }, // the deadline: blood is needed before this time
+    releasedDonors: [{ type: Schema.Types.ObjectId, ref: "User" }], // accepted, then released by the requester
+    closedAt: { type: Date, default: null },
+    closedReason: { type: String, enum: ["expired", "completed", "not_needed", "other"], default: null },
   },
   { timestamps: true }
 );
 
 BloodRequestSchema.index({ status: 1, lastEscalatedAt: 1 });
+BloodRequestSchema.index({ status: 1, expiresAt: 1 });
 
 export type BloodRequestDoc = InferSchemaType<typeof BloodRequestSchema>;
 const BloodRequest: Model<BloodRequestDoc> =
