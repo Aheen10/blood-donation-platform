@@ -6,6 +6,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { BLOOD_GROUPS } from "@/lib/constants";
 import LocationPicker from "@/components/location/LocationPicker";
+import AuthShell from "@/components/auth/AuthShell";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -91,36 +92,77 @@ export default function RegisterPage() {
     router.refresh();
   }
 
-  const input = "w-full rounded border px-3 py-2";
+  const input = "w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm";
+  const label = "mb-1 block text-sm font-medium text-slate-700";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
-      <h1 className="mb-6 text-2xl font-bold text-brand-600">Register</h1>
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 shadow">
-        <input required placeholder="Full name" className={input} value={form.name} onChange={(e) => set("name", e.target.value)} />
-        <input required type="email" placeholder="Email" className={input} value={form.email} onChange={(e) => set("email", e.target.value)} />
-        <input required type="password" minLength={8} placeholder="Password (min 8 chars)" className={input} value={form.password} onChange={(e) => set("password", e.target.value)} />
-        <input placeholder="Phone" className={input} value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+    <AuthShell
+      wide
+      title="Create your account"
+      subtitle="One account to ask for blood and to donate."
+      footer={
+        <>
+          Already registered?{" "}
+          <Link href="/login" className="font-medium text-brand-600 underline">
+            Login
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={label}>Full name</label>
+          <input required placeholder="Your full name" className={input} value={form.name} onChange={(e) => set("name", e.target.value)} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className={label}>Email</label>
+            <input required type="email" placeholder="you@example.com" className={input} value={form.email} onChange={(e) => set("email", e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Phone</label>
+            <input placeholder="01XXXXXXXXX" className={input} value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className={label}>Password</label>
+          <input required type="password" minLength={8} placeholder="At least 8 characters" className={input} value={form.password} onChange={(e) => set("password", e.target.value)} />
+        </div>
 
-        <label className="flex items-start gap-2 rounded bg-gray-50 p-3 text-sm">
-          <input type="checkbox" checked={wantsToDonate} onChange={(e) => setWantsToDonate(e.target.checked)} />
+        <label className="flex items-start gap-3 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={wantsToDonate} onChange={(e) => setWantsToDonate(e.target.checked)} />
           <span>
-            I also want to donate blood. <span className="text-gray-500">(You can always ask for blood too. You can turn this on or off later.)</span>
+            <span className="font-medium text-slate-900">I also want to donate blood</span>
+            <span className="block text-slate-600">
+              You can always ask for blood too. You can turn this on or off later.
+            </span>
           </span>
         </label>
 
         {wantsToDonate && (
-          <>
-            <select className={input} value={form.bloodGroup} onChange={(e) => set("bloodGroup", e.target.value)}>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-            <input required placeholder="City" className={input} value={form.city} onChange={(e) => set("city", e.target.value)} />
-            <input placeholder="Area (optional)" className={input} value={form.area} onChange={(e) => set("area", e.target.value)} />
+          <div className="space-y-4 rounded-xl border border-slate-200 p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Donor details</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={label}>Blood group</label>
+                <select className={input} value={form.bloodGroup} onChange={(e) => set("bloodGroup", e.target.value)}>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={label}>City</label>
+                <input required placeholder="e.g. Dhaka" className={input} value={form.city} onChange={(e) => set("city", e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <label className={label}>Area (optional)</label>
+              <input placeholder="e.g. Mirpur 10" className={input} value={form.area} onChange={(e) => set("area", e.target.value)} />
+            </div>
 
             <div>
-              <p className="mb-1 text-sm font-medium text-gray-700">Your location</p>
+              <p className={label}>Your location</p>
               <LocationPicker
                 lat={form.lat === "" ? null : Number(form.lat)}
                 lng={form.lng === "" ? null : Number(form.lng)}
@@ -131,32 +173,26 @@ export default function RegisterPage() {
               />
             </div>
 
-            <label className="block text-sm text-gray-600">
-              Last donation date (leave empty if never)
-              <input type="date" className={`${input} mt-1`} value={form.lastDonationDate} onChange={(e) => set("lastDonationDate", e.target.value)} />
-            </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} />
+            <div>
+              <label className={label}>Last donation date (leave empty if never)</label>
+              <input type="date" className={input} value={form.lastDonationDate} onChange={(e) => set("lastDonationDate", e.target.value)} />
+            </div>
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="mt-0.5" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} />
               I agree to be contacted for emergency blood requests. I can pause this any time.
             </label>
-          </>
+          </div>
         )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button
           type="submit"
           disabled={loading || (wantsToDonate && !form.consent)}
-          className="w-full rounded bg-brand-600 py-2 text-white hover:bg-brand-700 disabled:opacity-50"
+          className="btn-primary w-full py-2.5 disabled:opacity-50"
         >
           {loading ? "Creating account..." : "Create account"}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm text-gray-600">
-        Already registered?{" "}
-        <Link href="/login" className="text-brand-600 underline">
-          Login
-        </Link>
-      </p>
-    </main>
+    </AuthShell>
   );
 }
