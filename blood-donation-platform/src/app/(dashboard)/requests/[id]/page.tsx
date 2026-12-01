@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/format";
 import SharePanel from "@/components/request/SharePanel";
 import ChatPanel from "@/components/request/ChatPanel";
 import ReportForm from "@/components/request/ReportForm";
+import { StatusBadge, UrgencyBadge } from "@/components/request/StatusBadges";
 
 interface RequestData {
   id: string;
@@ -72,76 +73,119 @@ export default function RequestPage({ params }: { params: { id: string } }) {
     return res.ok;
   }
 
-  if (error) return <main className="mx-auto max-w-2xl px-4 py-8 text-red-600">{error}</main>;
-  if (!data) return <main className="mx-auto max-w-2xl px-4 py-8 text-gray-500">Loading...</main>;
+  if (error) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-10">
+        <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>
+      </main>
+    );
+  }
+  if (!data) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-10">
+        <p className="text-sm text-slate-500">Loading...</p>
+      </main>
+    );
+  }
 
   const open = data.status === "open" || data.status === "matched";
   const isRequester = data.viewerRole === "requester";
   const isDonorView = data.viewerRole === "accepted_donor";
   const canAct = session ? !(session.user.role === "admin") : false;
+  const progress = Math.min(100, Math.round((data.confirmedCount / Math.max(1, data.unitsNeeded)) * 100));
 
   return (
-    <main className="mx-auto max-w-2xl space-y-5 px-4 py-8">
+    <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
       {/* Summary */}
-      <section className="space-y-3 rounded-lg bg-white p-5 shadow">
-        <div className="flex items-center gap-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xl font-bold text-white">
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center gap-4 bg-gradient-to-r from-brand-600 to-brand-700 p-5 text-white">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white text-xl font-extrabold text-brand-600 shadow">
             {data.bloodGroup}
           </span>
           <div>
             <h1 className="text-xl font-bold">
               {data.unitsNeeded} {data.unitsNeeded === 1 ? "unit" : "units"} needed
             </h1>
-            <p className="text-gray-600">
+            <p className="text-brand-100">
               {data.hospitalName}, {data.city}
-            </p>
-            <p className="text-xs text-gray-500">
-              Urgency: {data.urgency} · Status: <span className="capitalize">{data.status}</span> · Posted {formatDate(data.createdAt)}
             </p>
           </div>
         </div>
 
-        <p className="text-sm text-gray-700">
-          Requested by <strong>{data.requester.name}</strong> · {data.acceptedCount} accepted · {data.confirmedCount}/{data.unitsNeeded} donated
-        </p>
-        {data.note && <p className="rounded bg-gray-50 p-3 text-sm">{data.note}</p>}
-        {data.patientName && (
-          <p className="text-sm">
-            Patient: <strong>{data.patientName}</strong>
-            {data.contactPhone && (
-              <>
-                {" "}
-                · Phone:{" "}
-                <a className="text-brand-600 underline" href={`tel:${data.contactPhone}`}>
-                  {data.contactPhone}
-                </a>
-              </>
-            )}
+        <div className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <UrgencyBadge urgency={data.urgency} />
+            <StatusBadge status={data.status} />
+            <span className="text-xs text-slate-500">Posted {formatDate(data.createdAt)}</span>
+          </div>
+
+          <p className="text-sm text-slate-700">
+            Requested by <strong>{data.requester.name}</strong> | {data.acceptedCount} accepted
           </p>
-        )}
-        {data.status === "flagged" && (
-          <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">This request was frozen by an admin after a report.</p>
-        )}
+
+          <div>
+            <div className="mb-1 flex justify-between text-xs text-slate-500">
+              <span>Donated</span>
+              <span>
+                {data.confirmedCount}/{data.unitsNeeded}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="h-2 rounded-full bg-emerald-500" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+
+          {data.note && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{data.note}</p>}
+          {data.patientName && (
+            <p className="text-sm text-slate-700">
+              Patient: <strong>{data.patientName}</strong>
+              {data.contactPhone && (
+                <>
+                  {" "}
+                  | Phone:{" "}
+                  <a className="font-medium text-brand-600 underline" href={`tel:${data.contactPhone}`}>
+                    {data.contactPhone}
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+          {data.status === "flagged" && (
+            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+              This request was frozen by an admin after a report.
+            </p>
+          )}
+        </div>
       </section>
 
-      {notice && <p className="rounded bg-red-50 p-3 text-sm text-red-700">{notice}</p>}
+      {notice && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{notice}</p>}
 
       {/* Donor actions */}
       {!isRequester && canAct && open && !data.iDonated && (
-        <section className="space-y-3 rounded-lg bg-white p-5 shadow">
+        <section className="card space-y-3 p-5">
           {data.myResponse === "accepted" ? (
-            <p className="text-sm text-green-700">You accepted this request. Please contact the family and go to the hospital.</p>
+            <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+              You accepted this request. Please contact the family and go to the hospital.
+            </p>
           ) : (
-            <p className="text-sm text-gray-700">Can you donate {data.bloodGroup} blood for this patient?</p>
+            <p className="text-sm text-slate-700">Can you donate {data.bloodGroup} blood for this patient?</p>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {data.myResponse !== "accepted" && (
-              <button disabled={busy} onClick={() => post(`/api/requests/${data.id}/respond`, { action: "accept" })} className="rounded bg-brand-600 px-4 py-2 text-sm text-white hover:bg-brand-700 disabled:opacity-50">
+              <button
+                disabled={busy}
+                onClick={() => post(`/api/requests/${data.id}/respond`, { action: "accept" })}
+                className="btn-primary disabled:opacity-50"
+              >
                 I can donate
               </button>
             )}
             {data.myResponse !== "declined" && (
-              <button disabled={busy} onClick={() => post(`/api/requests/${data.id}/respond`, { action: "decline" })} className="rounded border px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">
+              <button
+                disabled={busy}
+                onClick={() => post(`/api/requests/${data.id}/respond`, { action: "decline" })}
+                className="btn-outline disabled:opacity-50"
+              >
                 {data.myResponse === "accepted" ? "Withdraw" : "Not available"}
               </button>
             )}
@@ -149,20 +193,25 @@ export default function RequestPage({ params }: { params: { id: string } }) {
         </section>
       )}
       {data.iDonated && (
-        <p className="rounded-lg bg-green-50 p-4 text-sm text-green-800">Your donation was confirmed. Thank you for saving a life.</p>
+        <p className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
+          Your donation was confirmed. Thank you for saving a life.
+        </p>
       )}
 
       {/* Requester: accepted donors */}
       {(isRequester || data.viewerRole === "admin") && (
-        <section className="space-y-3 rounded-lg bg-white p-5 shadow">
-          <h2 className="font-semibold">Donors who accepted</h2>
+        <section className="card space-y-3 p-5">
+          <h2 className="font-semibold text-slate-900">Donors who accepted</h2>
           {data.acceptedDonors?.length ? (
-            <ul className="divide-y">
+            <ul className="divide-y divide-slate-100">
               {data.acceptedDonors.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="mr-auto font-medium">{d.name}</span>
+                <li key={d.id} className="flex flex-wrap items-center gap-2 py-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
+                    {d.name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="mr-auto font-medium text-slate-900">{d.name}</span>
                   {d.confirmed ? (
-                    <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-700">Donated</span>
+                    <span className="badge bg-emerald-100 text-emerald-700">Donated</span>
                   ) : (
                     isRequester && (
                       <button
@@ -171,7 +220,7 @@ export default function RequestPage({ params }: { params: { id: string } }) {
                           if (confirm(`Confirm that ${d.name} has donated blood? This cannot be undone.`))
                             post(`/api/requests/${data.id}/confirm-donation`, { donorId: d.id });
                         }}
-                        className="rounded bg-green-600 px-3 py-1 text-xs text-white hover:bg-green-700 disabled:opacity-50"
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         Confirm donated
                       </button>
@@ -179,10 +228,16 @@ export default function RequestPage({ params }: { params: { id: string } }) {
                   )}
                   {isRequester && (
                     <>
-                      <button onClick={() => setChatWith({ id: d.id, name: d.name })} className="rounded border px-3 py-1 text-xs hover:bg-gray-50">
+                      <button
+                        onClick={() => setChatWith({ id: d.id, name: d.name })}
+                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
                         Message
                       </button>
-                      <button onClick={() => setReportTarget({ id: d.id, name: d.name })} className="rounded border border-red-300 px-3 py-1 text-xs text-red-600 hover:bg-red-50">
+                      <button
+                        onClick={() => setReportTarget({ id: d.id, name: d.name })}
+                        className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                      >
                         Report
                       </button>
                     </>
@@ -191,14 +246,14 @@ export default function RequestPage({ params }: { params: { id: string } }) {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-gray-500">No one has accepted yet.</p>
+            <p className="text-sm text-slate-500">No one has accepted yet.</p>
           )}
         </section>
       )}
 
       {/* Donor: report the requester */}
       {isDonorView && (
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-slate-600">
           Something wrong with this request?{" "}
           <button onClick={() => setReportTarget(data.requester)} className="text-red-600 underline">
             Report {data.requester.name}
