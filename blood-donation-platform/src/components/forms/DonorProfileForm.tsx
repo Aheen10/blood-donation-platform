@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BLOOD_GROUPS } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
+import LocationPicker from "@/components/location/LocationPicker";
 
 interface Profile {
   bloodGroup: string;
@@ -49,20 +50,14 @@ export default function DonorProfileForm() {
     load();
   }, []);
 
-  function useMyLocation() {
-    navigator.geolocation?.getCurrentPosition(
-      (pos) => {
-        set("lat", String(pos.coords.latitude));
-        set("lng", String(pos.coords.longitude));
-      },
-      () => setError("Could not get your location. Enter it manually.")
-    );
-  }
-
   async function becomeDonor(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setError("");
+    if (form.lat === "" || form.lng === "") {
+      setError("Please pick your location on the map.");
+      return;
+    }
+    setSaving(true);
     const res = await fetch("/api/donor-profile", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -134,9 +129,9 @@ export default function DonorProfileForm() {
     return (
       <div className="space-y-3 rounded-lg bg-white p-4 shadow">
         <p className="text-sm">
-          Blood group <strong>{profile.bloodGroup}</strong> · {profile.city}
+          Blood group <strong>{profile.bloodGroup}</strong> | {profile.city}
           {profile.area ? `, ${profile.area}` : ""}
-          {profile.lastDonationDate ? ` · last donated ${formatDate(profile.lastDonationDate)}` : ""}
+          {profile.lastDonationDate ? ` | last donated ${formatDate(profile.lastDonationDate)}` : ""}
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={profile.isAvailable} onChange={(e) => toggle("isAvailable", e.target.checked)} />
@@ -173,13 +168,19 @@ export default function DonorProfileForm() {
       </select>
       <input required placeholder="City" className={input} value={form.city} onChange={(e) => set("city", e.target.value)} />
       <input placeholder="Area (optional)" className={input} value={form.area} onChange={(e) => set("area", e.target.value)} />
-      <div className="flex gap-2">
-        <input required placeholder="Latitude" className={input} value={form.lat} onChange={(e) => set("lat", e.target.value)} />
-        <input required placeholder="Longitude" className={input} value={form.lng} onChange={(e) => set("lng", e.target.value)} />
+
+      <div>
+        <p className="mb-1 text-sm font-medium text-gray-700">Your location</p>
+        <LocationPicker
+          lat={form.lat === "" ? null : Number(form.lat)}
+          lng={form.lng === "" ? null : Number(form.lng)}
+          onChange={(la, ln) => {
+            set("lat", String(la));
+            set("lng", String(ln));
+          }}
+        />
       </div>
-      <button type="button" onClick={useMyLocation} className="text-sm text-brand-600 underline">
-        Use my current location
-      </button>
+
       <label className="block text-sm text-gray-600">
         Last donation date (leave empty if never)
         <input type="date" className={`${input} mt-1`} value={form.lastDonationDate} onChange={(e) => set("lastDonationDate", e.target.value)} />
