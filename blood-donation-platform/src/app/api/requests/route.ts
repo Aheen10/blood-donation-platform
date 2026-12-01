@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { createRequestSchema } from "@/lib/validators";
-import { generateShareCode } from "@/lib/utils";
-import { MAX_REQUESTS_PER_HOUR } from "@/lib/constants";
+import { generateShareCode, includesId } from "@/lib/utils";
+import { MAX_REQUESTS_PER_HOUR, DEFAULT_EXPIRY_HOURS } from "@/lib/constants";
+import { expireOverdueRequests, isCovered } from "@/lib/lifecycle";
 import { runMatchingRound } from "@/lib/matching";
 import BloodRequest from "@/models/BloodRequest";
 
@@ -14,17 +15,26 @@ export async function GET(req: Request) {
   if (!g.ok) return g.res;
   await connectDB();
 
+  // Close overdue requests first so they never show up as open
+  await expireOverdueRequests();
+
   const mine = new URL(req.url).searchParams.get("mine") === "1";
   const filter = mine ? { requester: g.user.id } : { status: { $in: ["open", "matched"] } };
 
   const docs = await BloodRequest.find(filter)
-    .select("bloodGroup unitsNeeded urgency hospitalName city status shareCode createdAt acceptedDonors")
+    .select("bloodGroup unitsNeeded urgency hospitalName city status shareCode createdAt acceptedDonors expiresAt")
     .sort({ createdAt: -1 })
-    .limit(50)
+    .limit(100)
     .lean();
 
+  // Other donors do not see a request that already has enough accepted donors
+  // (unless they are one of the accepted donors themselves).
+  const visible = mine
+    ? docs
+    : docs.filter((d) => !isCovered(d) || includesId(d.acceptedDonors, g.user.id));
+
   return NextResponse.json({
-    requests: docs.map((d) => ({
+    requests: visible.slice(0, 50).map((d) => ({
       id: String(d._id),
       shareCode: d.shareCode,
       bloodGroup: d.bloodGroup,
@@ -34,6 +44,8 @@ export async function GET(req: Request) {
       city: d.city,
       status: d.status,
       acceptedCount: d.acceptedDonors?.length ?? 0,
+      covered: isCovered(d),
+      expiresAt: d.expiresAt ?? null,
       createdAt: d.createdAt,
     })),
   });
@@ -85,6 +97,7 @@ export async function POST(req: Request) {
     location: { lat: d.lat, lng: d.lng },
     contactPhone: d.contactPhone,
     note: d.note,
+    expiresAt: new Date(Date.now() + (d.expiresInHours ?? DEFAULT_EXPIRY_HOURS[d.urgency]) * 60 * 60 * 1000),
     shareCode: generateShareCode(),
   });
 
@@ -96,5 +109,8 @@ export async function POST(req: Request) {
     console.error("Matching round failed", err);
   }
 
-  return NextResponse.json({ id: String(doc._id), shareCode: doc.shareCode }, { status: 201 });
+  return NextResponse.json(
+    { id: String(doc._id), shareCode: doc.shareCode, expiresAt: doc.expiresAt },
+    { status: 201 }
+  );
 }
