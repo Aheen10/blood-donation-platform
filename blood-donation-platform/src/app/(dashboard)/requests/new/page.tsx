@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BLOOD_GROUPS, URGENCY_LEVELS } from "@/lib/constants";
+import LocationPicker from "@/components/location/LocationPicker";
 
 export default function NewRequestPage() {
   const router = useRouter();
@@ -23,20 +24,16 @@ export default function NewRequestPage() {
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  function useMyLocation() {
-    navigator.geolocation?.getCurrentPosition(
-      (pos) => {
-        set("lat", String(pos.coords.latitude));
-        set("lng", String(pos.coords.longitude));
-      },
-      () => setError("Could not get your location. Enter it manually.")
-    );
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
     setError("");
+
+    if (form.lat === "" || form.lng === "") {
+      setError("Please pick the hospital location on the map.");
+      return;
+    }
+    setLoading(true);
+
     const res = await fetch("/api/requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -81,13 +78,22 @@ export default function NewRequestPage() {
         </select>
         <input required placeholder="Hospital name" className={input} value={form.hospitalName} onChange={(e) => set("hospitalName", e.target.value)} />
         <input required placeholder="City" className={input} value={form.city} onChange={(e) => set("city", e.target.value)} />
-        <div className="flex gap-2">
-          <input required placeholder="Latitude" className={input} value={form.lat} onChange={(e) => set("lat", e.target.value)} />
-          <input required placeholder="Longitude" className={input} value={form.lng} onChange={(e) => set("lng", e.target.value)} />
+
+        <div>
+          <p className="mb-1 text-sm font-medium text-gray-700">Hospital location</p>
+          <p className="mb-2 text-xs text-gray-500">
+            Search the hospital name or click on the map. If you are at the hospital, use &quot;Use my current location&quot;.
+          </p>
+          <LocationPicker
+            lat={form.lat === "" ? null : Number(form.lat)}
+            lng={form.lng === "" ? null : Number(form.lng)}
+            onChange={(la, ln) => {
+              set("lat", String(la));
+              set("lng", String(ln));
+            }}
+          />
         </div>
-        <button type="button" onClick={useMyLocation} className="text-sm text-brand-600 underline">
-          Use my current location (stand at the hospital)
-        </button>
+
         <input required placeholder="Contact phone" className={input} value={form.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} />
         <textarea placeholder="Note for donors (optional)" className={input} rows={3} value={form.note} onChange={(e) => set("note", e.target.value)} />
         <p className="text-xs text-gray-500">
