@@ -1,11 +1,14 @@
 export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 export const ROLES = ["member", "admin"] as const;
 export const URGENCY_LEVELS = ["critical", "high", "normal"] as const;
-export const REQUEST_STATUSES = ["open", "matched", "fulfilled", "closed", "flagged"] as const;
+export const REQUEST_STATUSES = ["open", "matched", "fulfilled", "closed", "flagged", "expired"] as const;
 export const NOTIFICATION_TYPES = [
   "match_request",
   "donor_accepted",
   "request_fulfilled",
+  "request_closed",
+  "request_expired",
+  "donor_released",
   "eligibility_reminder",
   "message",
   "request_shared",
@@ -40,6 +43,17 @@ export const MAX_MESSAGE_LENGTH = 1000;
 
 // Sharing / forwarding a request to friends
 export const MAX_SHARES_PER_REQUEST = 20;
+
+// Request deadline: how long from now the blood is needed (hours).
+// After this time the request expires automatically and stops being matched or shown.
+export const EXPIRY_HOURS_OPTIONS = [2, 6, 12, 24, 48, 72] as const;
+export const DEFAULT_EXPIRY_HOURS = { critical: 6, high: 12, normal: 24 } as const;
+// Requests created before deadlines existed expire this long after creation.
+export const LEGACY_EXPIRY_HOURS = 72;
+
+// Why a requester can close a request, and why a donor can be released from it
+export const CLOSE_REASONS = ["completed", "not_needed", "other"] as const;
+export const RELEASE_REASONS = ["not_needed", "no_show"] as const;
 
 // Minimum gap between two donations (days)
 export const DONATION_GAP_DAYS = 90;
