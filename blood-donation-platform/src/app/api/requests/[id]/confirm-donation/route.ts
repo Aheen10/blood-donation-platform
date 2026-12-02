@@ -6,6 +6,7 @@ import { confirmDonationSchema } from "@/lib/validators";
 import { includesId, sameId } from "@/lib/utils";
 import { notifyInApp } from "@/lib/notifications";
 import { DONATION_GAP_DAYS } from "@/lib/constants";
+import { retireMatchNotifications } from "@/lib/lifecycle";
 import { awardDonationPoints } from "@/lib/points";
 import BloodRequest from "@/models/BloodRequest";
 import DonationHistory from "@/models/DonationHistory";
@@ -36,7 +37,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: "Only the requester can confirm a donation" }, { status: 403 });
   }
   if (!includesId(request.acceptedDonors, donorId)) {
-    return NextResponse.json({ error: "This donor has not accepted the request" }, { status: 400 });
+    return NextResponse.json(
+      { error: "This donor is not on the accepted list (they may have been released from the request)" },
+      { status: 400 }
+    );
+  }
+
+  // A donation can only be confirmed on a request that is still real.
+  // An expired request is allowed: the donor may have given blood just before the deadline.
+  if (request.status === "flagged") {
+    return NextResponse.json({ error: "This request is frozen by an admin" }, { status: 409 });
+  }
+  if (request.status === "closed") {
+    return NextResponse.json({ error: "This request was closed. Reopen it first if the donation really happened." }, { status: 409 });
+  }
+  const alreadyConfirmed = await DonationHistory.countDocuments({ request: request._id });
+  if (alreadyConfirmed >= request.unitsNeeded) {
+    return NextResponse.json({ error: "All the needed units are already confirmed" }, { status: 409 });
   }
 
   const already = await DonationHistory.findOne({ donor: donorId, request: request._id });
@@ -82,8 +99,29 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (fulfilled) {
     await BloodRequest.updateOne(
       { _id: request._id },
-      { $set: { status: "fulfilled", fulfilledAt: now } }
+      { $set: { status: "fulfilled", fulfilledAt: now, closedAt: now, closedReason: "completed" } }
     );
+
+    // Other donors who had accepted but are no longer needed: thank them and tell them it is complete,
+    // so nobody travels to the hospital for nothing. Their eligibility is not affected.
+    try {
+      const confirmedDonors = (await DonationHistory.find({ request: request._id }).select("donor").lean()).map((c) =>
+        String(c.donor)
+      );
+      const notNeeded = request.acceptedDonors.map(String).filter((id) => !confirmedDonors.includes(id));
+      for (const id of notNeeded) {
+        await notifyInApp({
+          userId: id,
+          type: "request_fulfilled",
+          title: "Request completed. Thank you!",
+          message: `All the blood needed at ${request.hospitalName} has been received, so you do not need to go. Thank you for being ready to help. You can still donate to someone else.`,
+          requestId: String(request._id),
+        });
+      }
+      await retireMatchNotifications(String(request._id), request.acceptedDonors.map(String));
+    } catch (err) {
+      console.error("Fulfilled notifications failed", err);
+    }
   }
 
   await notifyInApp({
