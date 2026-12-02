@@ -1,5 +1,8 @@
 import Notification from "@/models/Notification";
-import type { NotificationType } from "@/types";
+import { NOTIFICATION_TYPES } from "@/lib/constants";
+
+// Taken from the constants list, so a new type only has to be added in one place.
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Create an in-app notification. Email / Telegram delivery comes later via services/notify.ts. */
 export async function notifyInApp(params: {
