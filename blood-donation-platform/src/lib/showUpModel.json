@@ -1,0 +1,41 @@
+{
+  "name": "BloodConnect donor show-up (logistic regression)",
+  "features": [
+    "distance_km",
+    "exact_group",
+    "past_accepts",
+    "show_rate",
+    "no_shows",
+    "log_donations",
+    "critical",
+    "live_now"
+  ],
+  "weights": [
+    -0.081608,
+    0.248864,
+    0.008936,
+    2.053584,
+    -0.684982,
+    0.171559,
+    0.366938,
+    0.404713
+  ],
+  "bias": -0.244136,
+  "means": [
+    8.036986,
+    0.589556,
+    2.030444,
+    0.606634,
+    0.099778,
+    1.145037,
+    0.295333,
+    0.247111
+  ],
+  "trainedOn": "synthetic data (6000 rows, seed 42); encodes assumptions, not measurements",
+  "metrics": {
+    "auc": 0.687,
+    "accuracy": 0.692,
+    "brier": 0.196,
+    "base_rate_test": 0.685
+  }
+}
