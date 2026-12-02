@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { includesId, sameId } from "@/lib/utils";
+import { expireOverdueRequests, isCovered } from "@/lib/lifecycle";
+import { scoreDonorsForRequest } from "@/lib/showUpFeatures";
 import BloodRequest from "@/models/BloodRequest";
 import DonationHistory from "@/models/DonationHistory";
 import User from "@/models/User";
@@ -16,6 +18,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
   await connectDB();
+  await expireOverdueRequests();
 
   const r = await BloodRequest.findById(params.id).lean();
   if (!r) return NextResponse.json({ error: "Request not found" }, { status: 404 });
@@ -29,14 +32,40 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const confirmed = await DonationHistory.find({ request: r._id }).select("donor").lean();
   const confirmedIds = confirmed.map((c) => String(c.donor));
 
-  let acceptedDonors: { id: string; name: string; confirmed: boolean }[] | undefined;
+  interface AcceptedDonorOut {
+    id: string;
+    name: string;
+    confirmed: boolean;
+    showUpPercent: number | null;
+    showUpReasons: string[];
+    callFirst: boolean;
+  }
+  let acceptedDonors: AcceptedDonorOut[] | undefined;
   if (isRequester || isAdmin) {
     const users = await User.find({ _id: { $in: r.acceptedDonors } }).select("name").lean();
-    acceptedDonors = users.map((u) => ({
-      id: String(u._id),
-      name: u.name,
-      confirmed: confirmedIds.includes(String(u._id)),
-    }));
+    const scores = await scoreDonorsForRequest(r, users.map((u) => String(u._id))).catch(() => new Map());
+    const list: AcceptedDonorOut[] = users.map((u) => {
+      const sc = scores.get(String(u._id));
+      return {
+        id: String(u._id),
+        name: u.name,
+        confirmed: confirmedIds.includes(String(u._id)),
+        showUpPercent: sc ? sc.percent : null,
+        showUpReasons: sc ? sc.reasons : [],
+        callFirst: false,
+      };
+    });
+    // Donors who already donated first, then the others from most to least likely to come
+    list.sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || (b.showUpPercent ?? 0) - (a.showUpPercent ?? 0));
+    // The most likely donors, as many as the units still missing, are the ones to call first
+    let missing = Math.max(0, r.unitsNeeded - confirmedIds.length);
+    for (const d of list) {
+      if (!d.confirmed && missing > 0) {
+        d.callFirst = true;
+        missing--;
+      }
+    }
+    acceptedDonors = list;
   }
 
   return NextResponse.json({
@@ -48,6 +77,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     hospitalName: r.hospitalName,
     city: r.city,
     status: r.status,
+    expiresAt: r.expiresAt ?? null,
+    closedReason: r.closedReason ?? null,
+    covered: isCovered(r),
     note: r.note ?? null,
     createdAt: r.createdAt,
     patientName: privileged ? r.patientName : null,
