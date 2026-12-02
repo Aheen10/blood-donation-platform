@@ -33,6 +33,7 @@ const BloodRequestSchema = new Schema(
     // Lifecycle
     expiresAt: { type: Date, default: null }, // the deadline: blood is needed before this time
     releasedDonors: [{ type: Schema.Types.ObjectId, ref: "User" }], // accepted, then released by the requester
+    noShowDonors: [{ type: Schema.Types.ObjectId, ref: "User" }], // requester marked "did not come" (used by the show-up model)
     closedAt: { type: Date, default: null },
     closedReason: { type: String, enum: ["expired", "completed", "not_needed", "other"], default: null },
   },
