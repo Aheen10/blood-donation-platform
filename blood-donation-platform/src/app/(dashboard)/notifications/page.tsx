@@ -14,6 +14,21 @@ interface Item {
   createdAt: string;
 }
 
+const TYPE_LABEL: Record<string, { text: string; cls: string }> = {
+  match_request: { text: "Blood needed", cls: "bg-brand-100 text-brand-700" },
+  donor_accepted: { text: "Donor accepted", cls: "bg-sky-100 text-sky-700" },
+  request_fulfilled: { text: "Completed", cls: "bg-emerald-100 text-emerald-700" },
+  request_closed: { text: "Closed", cls: "bg-slate-200 text-slate-700" },
+  request_expired: { text: "Expired", cls: "bg-slate-200 text-slate-700" },
+  donor_released: { text: "Released", cls: "bg-slate-200 text-slate-700" },
+  eligibility_reminder: { text: "Reminder", cls: "bg-amber-100 text-amber-800" },
+  message: { text: "Message", cls: "bg-sky-100 text-sky-700" },
+  request_shared: { text: "Shared with you", cls: "bg-sky-100 text-sky-700" },
+  report_update: { text: "Report", cls: "bg-amber-100 text-amber-800" },
+  account_action: { text: "Account", cls: "bg-amber-100 text-amber-800" },
+  system: { text: "Update", cls: "bg-slate-200 text-slate-700" },
+};
+
 export default function NotificationsPage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
@@ -69,6 +84,9 @@ export default function NotificationsPage() {
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
+                {TYPE_LABEL[n.type] && (
+                  <span className={`badge mb-1 ${TYPE_LABEL[n.type].cls}`}>{TYPE_LABEL[n.type].text}</span>
+                )}
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold text-slate-900">{n.title}</p>
                   {!n.isRead && <span className="badge shrink-0 bg-brand-100 text-brand-700">New</span>}
