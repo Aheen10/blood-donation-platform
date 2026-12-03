@@ -14,7 +14,19 @@ interface Item {
   city: string;
   status: string;
   acceptedCount: number;
+  covered?: boolean;
+  expiresAt?: string | null;
   createdAt: string;
+}
+
+function timeLeft(expiresAt?: string | null): string | null {
+  if (!expiresAt) return null;
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (ms <= 0) return "expired";
+  const min = Math.floor(ms / 60000);
+  if (min >= 1440) return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h left`;
+  if (min >= 60) return `${Math.floor(min / 60)}h ${min % 60}m left`;
+  return `${min} min left`;
 }
 
 export default function RequestList({ mine }: { mine: boolean }) {
@@ -73,11 +85,15 @@ export default function RequestList({ mine }: { mine: boolean }) {
               <p className="mt-0.5 text-xs text-slate-500">
                 {r.unitsNeeded} {r.unitsNeeded === 1 ? "unit" : "units"} | {r.acceptedCount} accepted |{" "}
                 {formatDate(r.createdAt)}
+                {(r.status === "open" || r.status === "matched") && timeLeft(r.expiresAt) ? ` | ${timeLeft(r.expiresAt)}` : ""}
               </p>
             </div>
             <div className="flex flex-col items-end gap-1.5">
               <UrgencyBadge urgency={r.urgency} />
               <StatusBadge status={r.status} />
+              {mine && r.covered && (r.status === "open" || r.status === "matched") && (
+                <span className="badge bg-emerald-100 text-emerald-700">Enough donors</span>
+              )}
             </div>
           </Link>
         </li>
