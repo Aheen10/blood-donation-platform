@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BLOOD_GROUPS, URGENCY_LEVELS } from "@/lib/constants";
 import LocationPicker from "@/components/location/LocationPicker";
+import DeadlineSelect, { defaultHoursFor } from "@/components/request/DeadlineSelect";
 
 export default function NewRequestPage() {
   const router = useRouter();
@@ -19,6 +20,7 @@ export default function NewRequestPage() {
     contactPhone: "",
     note: "",
   });
+  const [expiresInHours, setExpiresInHours] = useState<number>(defaultHoursFor("high"));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -40,6 +42,7 @@ export default function NewRequestPage() {
       body: JSON.stringify({
         ...form,
         unitsNeeded: Number(form.unitsNeeded),
+        expiresInHours,
         lat: Number(form.lat),
         lng: Number(form.lng),
         note: form.note || undefined,
@@ -69,13 +72,22 @@ export default function NewRequestPage() {
           </select>
           <input type="number" min={1} max={10} required className={input} value={form.unitsNeeded} onChange={(e) => set("unitsNeeded", e.target.value)} />
         </div>
-        <select className={input} value={form.urgency} onChange={(e) => set("urgency", e.target.value)}>
+        <select
+          className={input}
+          value={form.urgency}
+          onChange={(e) => {
+            set("urgency", e.target.value);
+            // suggest a sensible deadline for the chosen urgency (the user can still change it)
+            setExpiresInHours(defaultHoursFor(e.target.value as "critical" | "high" | "normal"));
+          }}
+        >
           {URGENCY_LEVELS.map((u) => (
             <option key={u} value={u}>
               Urgency: {u}
             </option>
           ))}
         </select>
+        <DeadlineSelect value={expiresInHours} onChange={setExpiresInHours} />
         <input required placeholder="Hospital name" className={input} value={form.hospitalName} onChange={(e) => set("hospitalName", e.target.value)} />
         <input required placeholder="City" className={input} value={form.city} onChange={(e) => set("city", e.target.value)} />
 
