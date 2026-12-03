@@ -7,6 +7,7 @@ import SharePanel from "@/components/request/SharePanel";
 import ChatPanel from "@/components/request/ChatPanel";
 import ReportForm from "@/components/request/ReportForm";
 import { StatusBadge, UrgencyBadge } from "@/components/request/StatusBadges";
+import RequestLifecyclePanel from "@/components/request/RequestLifecyclePanel";
 
 interface RequestData {
   id: string;
@@ -17,6 +18,8 @@ interface RequestData {
   hospitalName: string;
   city: string;
   status: string;
+  expiresAt: string | null;
+  covered: boolean;
   note: string | null;
   createdAt: string;
   patientName: string | null;
@@ -27,7 +30,17 @@ interface RequestData {
   viewerRole: "requester" | "admin" | "accepted_donor" | "other";
   myResponse: "accepted" | "declined" | null;
   iDonated: boolean;
-  acceptedDonors: { id: string; name: string; confirmed: boolean }[] | null;
+  acceptedDonors:
+    | {
+        id: string;
+        name: string;
+        confirmed: boolean;
+        showUpPercent: number | null;
+        showUpReasons: string[];
+        distanceKm: number | null;
+        callFirst: boolean;
+      }[]
+    | null;
 }
 
 export default function RequestPage({ params }: { params: { id: string } }) {
@@ -92,22 +105,40 @@ export default function RequestPage({ params }: { params: { id: string } }) {
   const isRequester = data.viewerRole === "requester";
   const isDonorView = data.viewerRole === "accepted_donor";
   const canAct = session ? !(session.user.role === "admin") : false;
+  const canConfirm = open || data.status === "expired"; // the API refuses closed / frozen requests
+  const ended = !open && data.status !== "flagged";
+  const endedTitle: Record<string, string> = {
+    closed: "Request closed",
+    expired: "Request expired",
+    fulfilled: "Request completed",
+  };
   const progress = Math.min(100, Math.round((data.confirmedCount / Math.max(1, data.unitsNeeded)) * 100));
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
       {/* Summary */}
       <section className="card overflow-hidden">
-        <div className="flex flex-wrap items-center gap-4 bg-gradient-to-r from-brand-600 to-brand-700 p-5 text-white">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white text-xl font-extrabold text-brand-600 shadow">
+        <div
+          className={`flex flex-wrap items-center gap-4 p-5 text-white ${
+            ended ? "bg-gradient-to-r from-slate-500 to-slate-600" : "bg-gradient-to-r from-brand-600 to-brand-700"
+          }`}
+        >
+          <span
+            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white text-xl font-extrabold shadow ${
+              ended ? "text-slate-600" : "text-brand-600"
+            }`}
+          >
             {data.bloodGroup}
           </span>
           <div>
             <h1 className="text-xl font-bold">
-              {data.unitsNeeded} {data.unitsNeeded === 1 ? "unit" : "units"} needed
+              {ended
+                ? endedTitle[data.status] ?? "Request ended"
+                : `${data.unitsNeeded} ${data.unitsNeeded === 1 ? "unit" : "units"} needed`}
             </h1>
-            <p className="text-brand-100">
+            <p className={ended ? "text-slate-200" : "text-brand-100"}>
               {data.hospitalName}, {data.city}
+              {ended ? ` | ${data.unitsNeeded} ${data.unitsNeeded === 1 ? "unit was" : "units were"} requested` : ""}
             </p>
           </div>
         </div>
@@ -160,6 +191,24 @@ export default function RequestPage({ params }: { params: { id: string } }) {
 
       {notice && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{notice}</p>}
 
+      {/* Deadline, covered / expired state, and the requester's controls */}
+      {(isRequester ||
+        data.viewerRole === "admin" ||
+        (open && data.expiresAt) ||
+        data.status === "expired" ||
+        data.status === "closed") && (
+        <RequestLifecyclePanel
+          requestId={data.id}
+          status={data.status}
+          expiresAt={data.expiresAt}
+          covered={data.covered}
+          unitsNeeded={data.unitsNeeded}
+          acceptedCount={data.acceptedCount}
+          viewerRole={data.viewerRole}
+          onChanged={load}
+        />
+      )}
+
       {/* Donor actions */}
       {!isRequester && canAct && open && !data.iDonated && (
         <section className="card space-y-3 p-5">
@@ -170,8 +219,13 @@ export default function RequestPage({ params }: { params: { id: string } }) {
           ) : (
             <p className="text-sm text-slate-700">Can you donate {data.bloodGroup} blood for this patient?</p>
           )}
+          {data.covered && data.myResponse !== "accepted" && (
+            <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+              Enough donors have already accepted this request. Thank you for being ready to help!
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            {data.myResponse !== "accepted" && (
+            {data.myResponse !== "accepted" && !data.covered && (
               <button
                 disabled={busy}
                 onClick={() => post(`/api/requests/${data.id}/respond`, { action: "accept" })}
@@ -192,6 +246,12 @@ export default function RequestPage({ params }: { params: { id: string } }) {
           </div>
         </section>
       )}
+      {!isRequester && ended && data.myResponse === "accepted" && !data.iDonated && (
+        <p className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
+          This request is no longer active, so you do not need to go. Thank you for being ready to help. Nothing changes
+          for your eligibility, and you can still donate to someone else.
+        </p>
+      )}
       {data.iDonated && (
         <p className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
           Your donation was confirmed. Thank you for saving a life.
@@ -201,7 +261,28 @@ export default function RequestPage({ params }: { params: { id: string } }) {
       {/* Requester: accepted donors */}
       {(isRequester || data.viewerRole === "admin") && (
         <section className="card space-y-3 p-5">
-          <h2 className="font-semibold text-slate-900">Donors who accepted</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-slate-900">Donors who accepted</h2>
+            {isRequester && open && (data.acceptedDonors?.length ?? 0) > data.unitsNeeded - data.confirmedCount && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  if (!confirm("Tell the other accepted donors to stay ready (not to travel yet)?")) return;
+                  const ok = await post(`/api/requests/${data.id}/standby`, {});
+                  if (ok) setNotice("Standby message sent to the other donors.");
+                }}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Ask the others to stay ready
+              </button>
+            )}
+          </div>
+          {open && data.acceptedDonors && data.acceptedDonors.some((d) => d.showUpPercent !== null) && (
+            <p className="text-xs text-slate-500">
+              Sorted by how likely each donor is to come (an estimate from distance and past behaviour). Call the top
+              donors first.
+            </p>
+          )}
           {data.acceptedDonors?.length ? (
             <ul className="divide-y divide-slate-100">
               {data.acceptedDonors.map((d) => (
@@ -209,11 +290,34 @@ export default function RequestPage({ params }: { params: { id: string } }) {
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
                     {d.name.charAt(0).toUpperCase()}
                   </span>
-                  <span className="mr-auto font-medium text-slate-900">{d.name}</span>
+                  <span className="mr-auto min-w-0">
+                    <span className="block font-medium text-slate-900">{d.name}</span>
+                    {open && !d.confirmed && d.showUpPercent !== null && (
+                      <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200">
+                          <span
+                            className={`block h-1.5 rounded-full ${d.showUpPercent >= 70 ? "bg-emerald-500" : d.showUpPercent >= 50 ? "bg-amber-500" : "bg-brand-500"}`}
+                            style={{ width: `${d.showUpPercent}%` }}
+                          />
+                        </span>
+                        <span className="font-semibold text-slate-700">{d.showUpPercent}% likely to come</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                          {d.distanceKm === null ? "distance unknown" : `${d.distanceKm} km away`}
+                        </span>
+                        {d.callFirst ? (
+                          <span className="badge bg-emerald-100 text-emerald-700">Call first</span>
+                        ) : (
+                          <span className="badge bg-slate-100 text-slate-600">Standby</span>
+                        )}
+                        {d.showUpReasons.length > 0 && <span>{d.showUpReasons.join(", ")}</span>}
+                      </span>
+                    )}
+                  </span>
                   {d.confirmed ? (
                     <span className="badge bg-emerald-100 text-emerald-700">Donated</span>
                   ) : (
-                    isRequester && (
+                    isRequester &&
+                    canConfirm && (
                       <button
                         disabled={busy}
                         onClick={() => {
@@ -234,6 +338,30 @@ export default function RequestPage({ params }: { params: { id: string } }) {
                       >
                         Message
                       </button>
+                      {!d.confirmed && open && (
+                        <>
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              if (confirm(`Blood is no longer needed from ${d.name}? They will be thanked and can donate to someone else.`))
+                                post(`/api/requests/${data.id}/release`, { donorId: d.id, reason: "not_needed" });
+                            }}
+                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            Blood not needed
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              if (confirm(`Mark that ${d.name} did not come? Their place on this request will be freed.`))
+                                post(`/api/requests/${data.id}/release`, { donorId: d.id, reason: "no_show" });
+                            }}
+                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            Did not come
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={() => setReportTarget({ id: d.id, name: d.name })}
                         className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
