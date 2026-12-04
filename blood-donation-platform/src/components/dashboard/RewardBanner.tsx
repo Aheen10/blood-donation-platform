@@ -16,32 +16,35 @@ export default function RewardBanner({
 }) {
   const past = new Date(event.eventDate).getTime() < Date.now();
   return (
-    <section className="rounded-lg border border-yellow-300 bg-yellow-50 p-5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-yellow-700">
-        {past ? "Year-end event" : "Upcoming year-end event"}
-      </p>
-      <h2 className="mt-1 text-xl font-bold text-gray-900">{event.title}</h2>
-      <p className="text-sm text-gray-700">
-        {formatDate(event.eventDate)}
-        {event.venue ? ` · ${event.venue}` : ""}
-      </p>
-      {event.description && <p className="mt-2 text-sm text-gray-700">{event.description}</p>}
+    <section className="card overflow-hidden border-amber-200">
+      <div className="bg-gradient-to-r from-amber-50 to-white p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+          {past ? "Year-end event" : "Upcoming year-end event"}
+        </p>
+        <h2 className="mt-1 text-xl font-bold text-slate-900">{event.title}</h2>
+        <p className="text-sm text-slate-600">
+          {formatDate(event.eventDate)}
+          {event.venue ? ` | ${event.venue}` : ""}
+        </p>
+        {event.description && <p className="mt-2 text-sm text-slate-700">{event.description}</p>}
 
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {event.rewards.map((r) => {
-          const w = winners.find((x) => x.rank === r.rank);
-          return (
-            <li key={r.rank} className="rounded bg-white px-3 py-2 text-sm shadow-sm">
-              <span className="font-semibold">{ordinal(r.rank)} place:</span> {r.gift}
-              {past && w && w.donors.length > 0 && (
-                <span className="block text-xs text-gray-500">
-                  Winner: {w.donors.map((d) => d.name).join(", ")}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+          {event.rewards.map((r) => {
+            const w = winners.find((x) => x.rank === r.rank);
+            return (
+              <li key={r.rank} className="rounded-xl border border-amber-100 bg-white px-3 py-2 text-sm shadow-sm">
+                <span className="font-semibold text-slate-900">{ordinal(r.rank)} place:</span>{" "}
+                <span className="text-slate-700">{r.gift}</span>
+                {past && w && w.donors.length > 0 && (
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Winner: {w.donors.map((d) => d.name).join(", ")}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }
