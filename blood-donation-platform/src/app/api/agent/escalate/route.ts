@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { runEscalation } from "@/lib/matching";
+import { runReminders } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,12 @@ async function handle(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const summary = await runEscalation();
-  return NextResponse.json(summary);
+  // The same scheduled call also sends "you can donate again" reminders. A failure here must not hide the escalation result.
+  const reminders = await runReminders().catch((err) => {
+    console.error("Reminder agent failed", err);
+    return { checked: 0, reminded: 0 };
+  });
+  return NextResponse.json({ ...summary, reminders });
 }
 
 export const GET = handle;
