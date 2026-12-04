@@ -38,6 +38,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     confirmed: boolean;
     showUpPercent: number | null;
     showUpReasons: string[];
+    distanceKm: number | null;
     callFirst: boolean;
   }
   let acceptedDonors: AcceptedDonorOut[] | undefined;
@@ -52,6 +53,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
         confirmed: confirmedIds.includes(String(u._id)),
         showUpPercent: sc ? sc.percent : null,
         showUpReasons: sc ? sc.reasons : [],
+        distanceKm: sc ? sc.distanceKm : null,
         callFirst: false,
       };
     });
