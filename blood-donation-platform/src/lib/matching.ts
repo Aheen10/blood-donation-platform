@@ -18,17 +18,18 @@ const MINUTE_MS = 60 * 1000;
 /** After this many rounds the agent stops widening the search. */
 export const MAX_ROUNDS = 5;
 
-// Round 1 = LIVE round: donors whose phone/browser location is on right now.
+// Round 1 = NEARBY round: the closest eligible donors. A donor who shares a fresh live location
+// is measured from that point, everyone else from the location saved in their profile.
 const LIVE_FRESH_MS = 5 * MINUTE_MS; // a live point older than this is ignored
-const LIVE_RADII_KM = [5, 10]; // look within 5 km first, then 10 km
-const LIVE_MAX = 20; // at most this many live donors in the first round
+const LIVE_RADII_KM = [5, 10, 15]; // look within 5 km first, then 10 km, then 15 km
+const LIVE_MAX = 20; // at most this many donors in the first round
 
-// Round 2 onwards = SAVED-LOCATION rounds: 10 donors at a time from the database.
-const STORED_PER_ROUND = 10;
+// Round 2 onwards = WIDER rounds from the saved locations: 20 donors at a time.
+const STORED_PER_ROUND = 20;
 
-/** Search radius for the saved-location rounds. */
+/** Search radius for the wider rounds: 25 km in round 2, the maximum after that. */
 export function radiusForRound(round: number): number {
-  const km = round <= 2 ? 10 : round === 3 ? 25 : MAX_SEARCH_RADIUS_KM;
+  const km = round <= 2 ? 25 : MAX_SEARCH_RADIUS_KM;
   return Math.min(km, MAX_SEARCH_RADIUS_KM);
 }
 
@@ -61,6 +62,7 @@ interface RequestLean {
 interface ProfileLean {
   user: unknown;
   bloodGroup: string;
+  shareLiveLocation?: boolean;
   location?: Point;
   liveLocation?: Point;
   lastDonationDate?: Date | null;
@@ -72,7 +74,8 @@ interface Candidate {
   group: string;
   distance: number;
   exact: boolean;
-  ageMin?: number; // how old the live point is, live round only
+  live?: boolean; // distance was measured from a fresh live location
+  ageMin?: number; // how old the live point is
 }
 
 export interface RoundResult {
@@ -86,10 +89,11 @@ export interface RoundResult {
 
 /**
  * One round of the matching agent for one request.
- *  - Round 1 (live): compatible, eligible donors who are sharing their live location right now,
- *    within 5 km (or 10 km if nobody is that close). They get the request first.
- *  - If nobody is live nearby, the agent goes straight on to round 2.
- *  - Round 2+ (saved location): the best 10 donors by their saved location, widening 10 -> 25 -> 50 km.
+ *  - Round 1 (nearby): the closest eligible, compatible donors, up to 20. The search starts within 5 km
+ *    and widens to 10 km, then 15 km, until someone is found. A donor with a fresh live location is
+ *    measured from it, everyone else from the location saved in their profile.
+ *  - Round 2+ (wider): up to 20 more donors per round from the saved locations, within 25 km and then 50 km.
+ *  - Donors who were already notified, declined, were released or are blocked are never contacted again.
  * Every decision is written to AgentLog with its reason.
  */
 export async function runMatchingRound(requestId: string): Promise<RoundResult> {
@@ -134,10 +138,6 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
     consentToContact: true,
     user: { $nin: Array.from(exclude) },
   };
-  if (live) {
-    filter.shareLiveLocation = true;
-    filter["liveLocation.updatedAt"] = { $gte: new Date(now - LIVE_FRESH_MS) };
-  }
   const profiles = (await DonorProfile.find(filter).lean()) as unknown as ProfileLean[];
 
   // Eligibility + distance (from the live point in round 1, from the saved location afterwards)
@@ -149,7 +149,13 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
       (p.lastDonationDate ? new Date(new Date(p.lastDonationDate).getTime() + DONATION_GAP_DAYS * DAY_MS) : null);
     if (next && new Date(next).getTime() > now) continue;
 
-    const point = live ? p.liveLocation : p.location;
+    // In round 1 a fresh live location is more accurate than the saved one
+    const liveFresh =
+      !!p.shareLiveLocation &&
+      !!p.liveLocation?.updatedAt &&
+      now - new Date(p.liveLocation.updatedAt).getTime() <= LIVE_FRESH_MS;
+    const useLive = live && liveFresh;
+    const point = useLive ? p.liveLocation : p.location;
     const lat = point?.lat;
     const lng = point?.lng;
     if (lat == null || lng == null || rLat == null || rLng == null) continue;
@@ -159,7 +165,8 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
       group: p.bloodGroup,
       distance: distanceKm(rLat, rLng, lat, lng),
       exact: p.bloodGroup === request.bloodGroup,
-      ageMin: live && point?.updatedAt ? Math.round((now - new Date(point.updatedAt).getTime()) / MINUTE_MS) : undefined,
+      live: useLive,
+      ageMin: useLive && point?.updatedAt ? Math.round((now - new Date(point.updatedAt).getTime()) / MINUTE_MS) : undefined,
     });
   }
 
@@ -218,7 +225,7 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
       action: "skip",
       round,
       reason: live
-        ? `Round ${round} (live): no compatible donor is sharing a live location within ${radius} km right now. Moving on to saved locations.`
+        ? `Round ${round} (nearby): no eligible compatible donor within ${radius} km. Widening the search.`
         : `Round ${round}: no eligible ${request.bloodGroup}-compatible donor within ${radius} km of their saved location. The search will be widened in the next round.`,
       meta: { phase: live ? "live" : "saved", radiusKm: radius, candidates: 0 },
     });
@@ -232,7 +239,7 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
     action: round === 1 ? "match" : "escalate",
     round,
     reason: live
-      ? `Round ${round} (live): found ${candidates.length} donor(s) sharing a live location within ${radius} km, notifying ${chosen.length}.`
+      ? `Round ${round} (nearby): found ${candidates.length} eligible donor(s) within ${radius} km, notifying the closest ${chosen.length}.`
       : `Round ${round}: searched ${radius} km around saved locations, found ${candidates.length} eligible donor(s), notifying the best ${chosen.length}.`,
     meta: { phase: live ? "live" : "saved", radiusKm: radius, candidates: candidates.length, urgency: request.urgency },
   });
@@ -244,7 +251,7 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
         userId: c.userId,
         type: "match_request",
         title: `${request.bloodGroup} blood needed (${request.urgency ?? "normal"})`,
-        message: live
+        message: c.live
           ? `${request.hospitalName}, ${request.city} is about ${c.distance.toFixed(1)} km from your current location. Open the request to accept or decline.`
           : `${request.hospitalName}, ${request.city} is about ${c.distance.toFixed(1)} km from you. Open the request to accept or decline.`,
         requestId,
@@ -254,7 +261,7 @@ export async function runMatchingRound(requestId: string): Promise<RoundResult> 
         action: "notify",
         round,
         donor: c.userId,
-        reason: live
+        reason: c.live
           ? `${c.group} can donate to ${request.bloodGroup}${c.exact ? " (exact match)" : ""}, live location ${c.distance.toFixed(1)} km away (updated ${c.ageMin ?? 0} min ago), eligible and available.`
           : `${c.group} can donate to ${request.bloodGroup}${c.exact ? " (exact match)" : ""}, saved location ${c.distance.toFixed(1)} km away, eligible and available.`,
         meta: { phase: live ? "live" : "saved", distanceKm: Number(c.distance.toFixed(2)), exact: c.exact },
