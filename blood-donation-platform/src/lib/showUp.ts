@@ -8,7 +8,7 @@ import model from "@/lib/showUpModel.json";
  * Feature order and meaning must match the Python script.
  */
 export interface ShowUpInput {
-  distanceKm: number; // saved location to the hospital
+  distanceKm: number | null; // saved location to the hospital, null when unknown
   exactGroup: boolean; // donor's blood group equals the patient's
   pastAccepts: number; // earlier requests this donor accepted
   pastDonations: number; // of those, how many ended in a confirmed donation
@@ -29,7 +29,8 @@ function vectorize(x: ShowUpInput): number[] {
   const accepts = Math.min(x.pastAccepts, 20);
   const donations = Math.min(x.pastDonations, accepts);
   return [
-    Math.min(x.distanceKm, 50),
+    // Unknown distance is treated as an average donor's distance, not as "very far"
+    x.distanceKm === null ? model.means[0] : Math.min(x.distanceKm, 50),
     x.exactGroup ? 1 : 0,
     accepts,
     (donations + 1) / (accepts + 2),
@@ -59,13 +60,19 @@ export function scoreShowUp(input: ShowUpInput): ShowUpResult {
   const w = model.weights;
   let z = model.bias;
   for (let i = 0; i < w.length; i++) z += w[i] * x[i];
-  const percent = Math.round(sigmoid(z) * 100);
+  // Never show 0% or 100%: an estimate from a few features is not that certain
+  const percent = Math.min(95, Math.max(5, Math.round(sigmoid(z) * 100)));
 
   // Explain: how far each feature pushes this donor away from the average donor
   const effects = w.map((wi, i) => ({ i, effect: wi * (x[i] - model.means[i]) }));
   effects.sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+  // Only say something about behaviour when there is real history to talk about
+  const hasHistory = input.pastAccepts >= 2;
   const reasons = effects
     .filter((e) => Math.abs(e.effect) >= 0.15)
+    .filter((e) => (e.i === 3 ? hasHistory : true)) // "show rate" reason needs at least 2 past accepts
+    .filter((e) => (e.i === 2 ? false : true)) // "few past accepts" alone is not worth showing
+    .filter((e) => (e.i === 5 ? input.totalDonations > 0 || e.effect > 0 : true))
     .slice(0, 2)
     .map((e) => (e.effect > 0 ? WORDS[e.i].up : WORDS[e.i].down));
 
