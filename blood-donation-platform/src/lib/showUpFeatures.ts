@@ -6,11 +6,13 @@ import DonorProfile from "@/models/DonorProfile";
 
 const LIVE_FRESH_MS = 5 * 60 * 1000;
 
+export type ScoredDonor = ShowUpResult & { distanceKm: number | null };
+
 interface RequestForScoring {
   _id: unknown;
   bloodGroup: string;
   urgency?: string;
-  location?: { lat?: number; lng?: number };
+  location?: { lat?: number | null; lng?: number | null } | null;
 }
 
 interface ProfileLean {
@@ -36,8 +38,8 @@ interface HistoryRequestLean {
 export async function scoreDonorsForRequest(
   request: RequestForScoring,
   donorIds: string[]
-): Promise<Map<string, ShowUpResult>> {
-  const out = new Map<string, ShowUpResult>();
+): Promise<Map<string, ScoredDonor>> {
+  const out = new Map<string, ScoredDonor>();
   if (donorIds.length === 0) return out;
 
   const profiles = (await DonorProfile.find({ user: { $in: donorIds } })
@@ -74,13 +76,11 @@ export async function scoreDonorsForRequest(
     const rLng = request.location?.lng;
     const dLat = p?.location?.lat;
     const dLng = p?.location?.lng;
-    // Unknown distance counts as "far", which is the careful assumption
-    const dist = rLat != null && rLng != null && dLat != null && dLng != null ? distanceKm(rLat, rLng, dLat, dLng) : 50;
+    // Unknown distance stays unknown; the scorer then uses an average distance instead of "very far"
+    const dist = rLat != null && rLng != null && dLat != null && dLng != null ? distanceKm(rLat, rLng, dLat, dLng) : null;
     const liveAt = p?.liveLocation?.updatedAt ? new Date(p.liveLocation.updatedAt).getTime() : 0;
 
-    out.set(
-      id,
-      scoreShowUp({
+    const result = scoreShowUp({
         distanceKm: dist,
         exactGroup: p?.bloodGroup === request.bloodGroup,
         pastAccepts: accepts.get(id) ?? 0,
@@ -89,8 +89,8 @@ export async function scoreDonorsForRequest(
         totalDonations: p?.totalDonations ?? 0,
         critical: request.urgency === "critical",
         liveNow: !!p?.shareLiveLocation && now - liveAt <= LIVE_FRESH_MS,
-      })
-    );
+    });
+    out.set(id, { ...result, distanceKm: dist === null ? null : Math.round(dist * 10) / 10 });
   }
   return out;
 }
