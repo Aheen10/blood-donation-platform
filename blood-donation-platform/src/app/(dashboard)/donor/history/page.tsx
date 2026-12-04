@@ -7,6 +7,7 @@ import DonationHistory from "@/models/DonationHistory";
 import BloodRequest from "@/models/BloodRequest";
 import { getDonorStatus } from "@/lib/donorStatus";
 import { formatDate } from "@/lib/format";
+import ReportOutsideDonation from "@/components/donation/ReportOutsideDonation";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,8 @@ export default async function DonorHistoryPage() {
           )}
         </div>
       </section>
+
+      {status.isDonor && <ReportOutsideDonation />}
 
       <section>
         {rows.length === 0 ? (
