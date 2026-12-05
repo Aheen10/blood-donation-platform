@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { MAX_MESSAGE_LENGTH } from "@/lib/constants";
+import { useSocketEvent } from "@/lib/socketClient";
 
 interface Msg {
   id: string;
@@ -40,12 +41,16 @@ export default function ChatPanel({
     setMessages((await res.json()).messages);
   }, [requestId, peerId]);
 
-  // Load now, then check for new messages every 8 seconds
+  // Load now. New messages arrive instantly through Socket.io; the 20-second check is the safety net.
   useEffect(() => {
     load();
-    const t = setInterval(load, 8000);
+    const t = setInterval(load, 20000);
     return () => clearInterval(t);
   }, [load]);
+
+  useSocketEvent<{ requestId?: string }>("message", (p) => {
+    if (!p?.requestId || p.requestId === requestId) load();
+  });
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });

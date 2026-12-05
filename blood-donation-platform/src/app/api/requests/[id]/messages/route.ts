@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/session";
 import { sendMessageSchema } from "@/lib/validators";
 import { includesId, sameId } from "@/lib/utils";
 import { notifyInApp } from "@/lib/notifications";
+import { emitToUser } from "@/lib/realtime";
 import BloodRequest from "@/models/BloodRequest";
 import Message from "@/models/Message";
 import User from "@/models/User";
@@ -119,6 +120,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const hadUnread = await Message.exists({ request: request._id, from: g.user.id, to, readAt: null });
 
   const msg = await Message.create({ request: request._id, from: g.user.id, to, text });
+  // The other person's open chat shows the message immediately
+  emitToUser(to, "message", { requestId: String(request._id) });
 
   if (!hadUnread) {
     await notifyInApp({
