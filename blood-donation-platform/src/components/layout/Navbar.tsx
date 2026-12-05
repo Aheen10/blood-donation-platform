@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import LiveLocationReporter from "@/components/location/LiveLocationReporter";
+import { getSocket } from "@/lib/socketClient";
 
 function DropIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
@@ -29,7 +30,8 @@ export default function Navbar() {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
 
-  // Poll the unread notification count (messages, shared requests, report updates)
+  // Unread notification count. Socket.io updates it instantly; the slow polling and the
+  // "tab visible again" refresh are the safety net if Socket.io is not available.
   useEffect(() => {
     if (status !== "authenticated") return;
     let stop = false;
@@ -42,10 +44,18 @@ export default function Navbar() {
       }
     }
     load();
-    const t = setInterval(load, 30000);
+    const t = setInterval(load, 60000);
+    const socket = getSocket();
+    socket.on("notification", load);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stop = true;
       clearInterval(t);
+      socket.off("notification", load);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [status]);
 

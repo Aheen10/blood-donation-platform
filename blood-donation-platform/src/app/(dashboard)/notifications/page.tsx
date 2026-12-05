@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatDateTime } from "@/lib/format";
+import { useSocketEvent } from "@/lib/socketClient";
 
 interface Item {
   id: string;
@@ -33,19 +34,26 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      const res = await fetch("/api/notifications");
-      if (!res.ok) {
-        setError("Could not load notifications");
-        return;
-      }
-      const data = await res.json();
-      setItems(data.notifications);
-      // Opening the page marks everything as read (the list above still shows which were new)
-      if (data.unread > 0) await fetch("/api/notifications", { method: "PATCH" });
-    })();
+  const load = useCallback(async () => {
+    const res = await fetch("/api/notifications");
+    if (!res.ok) {
+      setError("Could not load notifications");
+      return;
+    }
+    const data = await res.json();
+    setItems(data.notifications);
+    // Opening the page marks everything as read (the list above still shows which were new)
+    if (data.unread > 0) await fetch("/api/notifications", { method: "PATCH" });
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // A new notification arrives while this page is open
+  useSocketEvent("notification", () => {
+    load();
+  });
 
   return (
     <main className="mx-auto max-w-2xl space-y-5 px-4 py-10">

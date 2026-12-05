@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { formatDate } from "@/lib/format";
+import { useSocketEvent } from "@/lib/socketClient";
 import SharePanel from "@/components/request/SharePanel";
 import ChatPanel from "@/components/request/ChatPanel";
 import ReportForm from "@/components/request/ReportForm";
@@ -65,6 +66,11 @@ export default function RequestPage({ params }: { params: { id: string } }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Someone accepted, was released, the request expired...: reload right away
+  useSocketEvent<{ requestId?: string }>("notification", (p) => {
+    if (!p?.requestId || p.requestId === params.id) load();
+  });
 
   // A donor who accepted chats with the requester automatically
   useEffect(() => {
