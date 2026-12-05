@@ -11,6 +11,8 @@ import { getRewardEventForYear, getRewardWinners, type RewardEventView, type Rew
 import { MONTH_NAMES } from "@/lib/format";
 import YearlyLeaderboard from "@/components/dashboard/YearlyLeaderboard";
 import RewardBanner from "@/components/dashboard/RewardBanner";
+import HeroBackground from "@/components/landing/HeroBackground";
+import OpenRequests from "@/components/landing/OpenRequests";
 
 // The leaderboard changes whenever a donation is confirmed, so never cache this page.
 export const dynamic = "force-dynamic";
@@ -93,10 +95,9 @@ export default async function HomePage() {
   return (
     <main>
       {/* Hero */}
-      <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-brand-50 via-white to-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-100/60 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 top-40 h-60 w-60 rounded-full bg-emerald-100/50 blur-3xl" />
-        <div className="relative mx-auto max-w-4xl px-4 py-16 text-center sm:py-24">
+      <section className="relative overflow-hidden border-b border-slate-200">
+        <HeroBackground />
+        <div className="relative mx-auto max-w-4xl px-4 py-20 text-center sm:py-28">
           <span className="badge mb-5 border border-brand-100 bg-white text-brand-700 shadow-sm">
             Emergency blood, found faster
           </span>
@@ -156,6 +157,9 @@ export default async function HomePage() {
             </div>
           </section>
         )}
+
+        {/* Open requests */}
+        <OpenRequests loggedIn={!!session} />
 
         {/* How it works */}
         <section>
